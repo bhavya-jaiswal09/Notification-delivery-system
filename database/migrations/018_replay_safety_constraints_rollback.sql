@@ -1,0 +1,3 @@
+DROP INDEX IF EXISTS uq_in_app_notifications_delivery_id;
+DROP INDEX IF EXISTS uq_notification_deliveries_request_channel;
+DROP INDEX IF EXISTS uq_notification_requests_event_recipient;

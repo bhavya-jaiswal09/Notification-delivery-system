@@ -1,0 +1,39 @@
+# Example Prometheus scrape config for notification-service. Copy the relevant pieces into
+# your actual prometheus.yml (this file is a template, not something Prometheus reads
+# directly from this repo) - every port below matches this repo's actual PM2 topology
+# (ecosystem.config.js), not a guess.
+#
+# Each PM2 app runs its own Express process (see src/server.js /
+# src/outbox/publisher.js / src/queues/workers/index.js / src/modules/schedules/
+# scheduler.runner.js) and only notification-api (src/server.js) actually mounts
+# metricsRouter (see src/app.js) - the outbox/worker/scheduler processes do NOT run an HTTP
+# server today, so they have no /metrics endpoint to scrape yet. This is a real, current gap:
+# see docs/observability.md "Known limitations" - per-process visibility into the worker/
+# outbox/scheduler processes currently comes only from their PM2/log health and the gauges
+# notification-api's own /metrics exposes about the shared DB/Redis state (outbox backlog,
+# queue depth, scheduler overdue count), not a metrics endpoint on those processes themselves.
+
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - "alerts.yml"
+
+scrape_configs:
+  - job_name: notification-service
+    metrics_path: /metrics
+    static_configs:
+      # One target per notification-api instance - adjust host:port to your actual deployment
+      # (PORT env var, default 8500 - see src/config/env.js).
+      - targets: ["notification-api-1:8500"]
+        labels:
+          instance: notification-api-1
+      # - targets: ["notification-api-2:8500"]
+      #   labels:
+      #     instance: notification-api-2
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]

@@ -1,0 +1,6 @@
+ALTER TABLE notification_requests DROP CONSTRAINT IF EXISTS fk_notification_requests_digest_subscription;
+ALTER TABLE notification_requests DROP CONSTRAINT IF EXISTS fk_notification_requests_aggregation_group;
+ALTER TABLE notification_deliveries DROP CONSTRAINT IF EXISTS fk_notification_deliveries_template_version;
+ALTER TABLE notification_deliveries DROP CONSTRAINT IF EXISTS fk_notification_deliveries_template;
+DROP TRIGGER IF EXISTS trg_prevent_published_template_version_mutation ON notification_template_versions;
+DROP FUNCTION IF EXISTS prevent_published_template_version_mutation();

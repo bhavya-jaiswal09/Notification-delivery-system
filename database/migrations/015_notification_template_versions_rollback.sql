@@ -1,0 +1,2 @@
+ALTER TABLE notification_templates DROP CONSTRAINT IF EXISTS fk_notification_templates_current_published_version;
+DROP TABLE IF EXISTS notification_template_versions;

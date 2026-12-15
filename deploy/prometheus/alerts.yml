@@ -1,0 +1,212 @@
+# Prometheus alerting rules for notification-service. Loaded via Prometheus's own
+# `rule_files:` config (see prometheus.yml.example in this same directory) and evaluated
+# against whatever Prometheus is scraping this service's `/metrics` endpoint (every PM2 app -
+# notification-api, notification-outbox, notification-worker, notification-scheduler - exposes
+# its own; a per-instance alert like NotificationDependencyDown fires per `instance` label,
+# which Prometheus sets from the scrape target).
+#
+# Every alert here targets a metric that is REAL today (see src/config/metrics.js /
+# src/modules/observability/metrics.routes.js) - none of these are aspirational. Thresholds are
+# starting points, not tuned against real production traffic (none exists in this workspace to
+# tune against) - treat every `for:`/threshold pair as a first cut to adjust once real traffic
+# volume is known, called out explicitly in docs/observability.md rather than presented as
+# already-validated.
+groups:
+  - name: notification-service.outbox
+    rules:
+      - alert: NotificationOutboxBacklogHigh
+        expr: sum(notification_outbox_backlog) > 500
+        for: 5m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "Outbox backlog is {{ $value }} pending rows across all queues"
+          description: >
+            notification_outbox_backlog has stayed above 500 for 5+ minutes. The outbox
+            publisher (PM2 app notification-outbox) may be down, crash-looping, or unable to
+            reach Redis. Check /internal/queue-health or the Queue/Outbox Operations admin
+            page first; confirm the notification-outbox process is actually running before
+            assuming a downstream (Redis) issue.
+          runbook: "Queue/Outbox Operations admin page (/admin/notifications/queue-health)"
+
+      - alert: NotificationOutboxBacklogCritical
+        expr: sum(notification_outbox_backlog) > 5000
+        for: 5m
+        labels:
+          severity: critical
+          service: notification-service
+        annotations:
+          summary: "Outbox backlog is {{ $value }} pending rows - very likely the publisher is down"
+          description: >
+            A backlog this large for 5+ minutes means events are being accepted but not
+            reaching any channel worker at all. Page immediately - this is user-visible
+            notification loss/delay at scale, not a transient blip.
+
+      - alert: NotificationStuckOutboxRows
+        expr: notification_stuck_jobs{type="outbox"} > 0
+        for: 5m
+        labels:
+          severity: critical
+          service: notification-service
+        annotations:
+          summary: "{{ $value }} outbox row(s) CLAIMED past the stale-claim window without progressing"
+          description: >
+            The publisher's own stale-claim sweep (recoverStaleClaims, every ~10 polls) should
+            have reverted these to PENDING already. A non-zero, non-shrinking value strongly
+            implies the notification-outbox process itself is down, not just slow.
+
+  - name: notification-service.queues
+    rules:
+      - alert: NotificationQueueOldestWaitingJobTooOld
+        expr: max(notification_queue_oldest_waiting_job_age_ms) by (queue_name) > 300000
+        for: 5m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "Queue {{ $labels.queue_name }}'s oldest waiting job is {{ $value }}ms old"
+          description: >
+            A job has been waiting 5+ minutes without being picked up - the worker consuming
+            this queue (PM2 app notification-worker) is likely down, under-provisioned, or
+            stuck on a slow delivery. Check worker process health and concurrency
+            (QUEUE_CONCURRENCY in src/config/queues.js) before scaling blindly.
+
+      - alert: NotificationQueueDepthHigh
+        expr: sum(notification_queue_depth{state=~"waiting|delayed"}) by (queue_name) > 1000
+        for: 10m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "Queue {{ $labels.queue_name }} has {{ $value }} waiting/delayed jobs"
+          description: >
+            Sustained high depth for 10+ minutes on one queue - either a burst larger than
+            current worker concurrency can drain, or the worker for this specific channel is
+            degraded. Cross-check with NotificationChannelErrorRateHigh for the same channel.
+
+  - name: notification-service.dlq
+    rules:
+      - alert: NotificationDLQGrowthRateHigh
+        expr: sum(increase(notification_dlq_records_total[15m])) > 50
+        for: 0m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "{{ $value }} deliveries entered the DLQ in the last 15 minutes"
+          description: >
+            A sudden spike in terminal/exhausted-retry failures - check
+            notification_dlq_records_total broken down `by (channel, failure_category)` to
+            find which channel/failure is spiking before assuming a platform-wide issue.
+
+      - alert: NotificationDLQOpenBacklogHigh
+        expr: notification_dlq_open_count > 200
+        for: 15m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "{{ $value }} DLQ records are OPEN (unresolved, unredriven) platform-wide"
+          description: >
+            Sustained unresolved DLQ backlog - operator attention needed (DLQ Operations admin
+            page), not necessarily an active incident. Distinguish from the growth-rate alert
+            above: this one fires even if new failures have stopped but old ones were never
+            triaged.
+
+  - name: notification-service.scheduler
+    rules:
+      - alert: NotificationSchedulerStalled
+        expr: notification_scheduler_overdue_pending_count > 0
+        for: 5m
+        labels:
+          severity: critical
+          service: notification-service
+        annotations:
+          summary: "{{ $value }} schedule(s) are overdue - the scheduler tick loop is likely down"
+          description: >
+            The scheduler (PM2 app notification-scheduler) polls every 30s
+            (POLL_INTERVAL_MS in scheduler.runner.js) - a schedule still PENDING 5+ minutes
+            past its own run_at means the process crashed, is stuck, or lost its DB/Redis
+            connection. This directly delays DIGEST/AGGREGATION_FINALIZE/DEFERRED_NOTIFICATION
+            delivery for every affected tenant.
+
+      - alert: NotificationStuckSchedules
+        expr: notification_stuck_jobs{type="schedules"} > 0
+        for: 10m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "{{ $value }} schedule(s) CLAIMED without executing"
+          description: >
+            Unlike the outbox, notification_schedules has NO automatic stale-claim recovery
+            (a known, documented gap - see analytics.repository.js's getStuckScheduleCount
+            comment). These will stay stuck until manually re-run/requeued - this alert is the
+            only signal an operator gets for it today.
+
+  - name: notification-service.dependencies
+    rules:
+      - alert: NotificationDependencyDown
+        expr: notification_dependency_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: notification-service
+        annotations:
+          summary: "{{ $labels.dependency }} is unreachable from notification-service ({{ $labels.instance }})"
+          description: >
+            A trivial liveness check (SELECT 1 / Redis ping) failed on the last scrape. For
+            Postgres: every write path is now failing. For Redis: the outbox/queues/rate
+            limiter are degraded (rate limiter fails OPEN by default - see
+            RATE_LIMIT_FAIL_OPEN - so requests keep flowing unthrottled, which is its own
+            risk). Cross-check /ready on the affected instance to confirm this isn't a single
+            scrape blip.
+
+      - alert: NotificationServiceUnreachable
+        expr: up{job="notification-service"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: notification-service
+        annotations:
+          summary: "Prometheus cannot scrape {{ $labels.instance }} at all"
+          description: >
+            The process itself may be down, or /metrics is hanging - unlike
+            NotificationDependencyDown (a reachable process reporting a bad dependency), this
+            means the scrape target didn't respond at all.
+
+  - name: notification-service.channels
+    rules:
+      - alert: NotificationChannelErrorRateHigh
+        expr: >
+          (
+            sum(rate(notification_delivery_attempts_total{outcome=~"terminal|retryable"}[10m])) by (channel)
+            /
+            sum(rate(notification_delivery_attempts_total[10m])) by (channel)
+          ) > 0.25
+        for: 10m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "{{ $labels.channel }} error rate is {{ $value | humanizePercentage }} over 10m"
+          description: >
+            Includes FCM error spikes (channel="PUSH") as a specific case, plus the same
+            signal for EMAIL/WEBHOOK. A sustained spike this high usually means the downstream
+            provider (FCM/Async Email Service/a specific webhook endpoint) is degraded, not a
+            code regression here - check errorCode distribution in recent DLQ records for the
+            same channel before assuming otherwise.
+
+      - alert: NotificationChannelLatencyP95High
+        expr: histogram_quantile(0.95, sum(rate(notification_delivery_latency_ms_bucket[10m])) by (le, channel)) > 10000
+        for: 10m
+        labels:
+          severity: warning
+          service: notification-service
+        annotations:
+          summary: "{{ $labels.channel }} p95 delivery latency is {{ $value }}ms"
+          description: >
+            A slow downstream provider, not necessarily a failure - check alongside
+            NotificationChannelErrorRateHigh for the same channel; latency alone without an
+            error-rate rise is lower urgency (still worth investigating provider-side health).

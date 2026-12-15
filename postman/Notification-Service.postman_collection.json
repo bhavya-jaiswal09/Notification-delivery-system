@@ -1,0 +1,351 @@
+{
+  "info": {
+    "name": "Notification Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Triostack Notification Service - event ingestion, in-app feed, devices, presence, preferences, templates, policies, DLQ, analytics."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8500" },
+    { "key": "token", "value": "change-this-token" },
+    { "key": "tenantId", "value": "12" },
+    { "key": "organizationId", "value": "4" },
+    { "key": "userId", "value": "104" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        { "name": "GET /health", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+        { "name": "GET /ready", "request": { "method": "GET", "url": "{{baseUrl}}/ready" } },
+        {
+          "name": "GET /internal/queue-health",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/internal/queue-health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Events",
+      "item": [
+        {
+          "name": "POST /internal/notification-events",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" },
+              { "key": "X-Source-Service", "value": "lead-service" },
+              { "key": "Idempotency-Key", "value": "crm.lead.assigned:981:104" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/notification-events",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"evt_{{$timestamp}}\",\n  \"event_code\": \"crm.lead.assigned\",\n  \"event_version\": 1,\n  \"source_service\": \"lead-service\",\n  \"occurred_at\": \"2026-09-11T10:30:00Z\",\n  \"actor_user_id\": 101,\n  \"entity\": { \"type\": \"lead\", \"id\": \"981\" },\n  \"recipients\": [{ \"user_id\": 104 }],\n  \"data\": { \"lead_id\": 981, \"lead_name\": \"Rahul Sharma\" }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "In-App Feed",
+      "item": [
+        {
+          "name": "GET /internal/notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/notifications?filter=ALL&limit=20"
+          }
+        },
+        {
+          "name": "GET /internal/notifications/unread-count",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/notifications/unread-count"
+          }
+        },
+        {
+          "name": "PATCH /internal/notifications/:id/read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/notifications/1/read"
+          }
+        },
+        {
+          "name": "POST /internal/notifications/read-all",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/notifications/read-all"
+          }
+        },
+        {
+          "name": "PATCH /internal/notifications/:id/dismiss",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/notifications/1/dismiss"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Devices",
+      "item": [
+        {
+          "name": "POST /internal/devices",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/devices",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"device_id\": \"dev1\",\n  \"platform\": \"ANDROID\",\n  \"push_token\": \"fcm-token-example\",\n  \"app_code\": \"TRIOSTACK_ONE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /internal/devices/:deviceId",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/devices/dev1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Presence",
+      "item": [
+        {
+          "name": "POST /internal/presence",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/presence",
+            "body": { "mode": "raw", "raw": "{\n  \"device_id\": \"dev1\",\n  \"state\": \"FOREGROUND\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preferences",
+      "item": [
+        {
+          "name": "GET /internal/preferences",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/preferences"
+          }
+        },
+        {
+          "name": "PUT /internal/preferences",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/preferences",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_code\": \"crm.lead.assigned\",\n  \"email_enabled\": true,\n  \"push_enabled\": true,\n  \"in_app_enabled\": true,\n  \"quiet_hours_enabled\": true,\n  \"quiet_hours_start\": \"22:00\",\n  \"quiet_hours_end\": \"07:00\",\n  \"timezone\": \"UTC\",\n  \"digest_mode\": \"NONE\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Policies",
+      "item": [
+        {
+          "name": "GET /internal/policies",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/internal/policies"
+          }
+        },
+        {
+          "name": "PUT /internal/policies",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/policies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_code\": \"crm.lead.assigned\",\n  \"priority\": \"NORMAL\",\n  \"push_enabled\": true,\n  \"in_app_enabled\": true,\n  \"email_enabled\": false,\n  \"aggregation_mode\": \"NONE\",\n  \"mandatory\": false\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Templates",
+      "item": [
+        {
+          "name": "POST /internal/templates/drafts",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/templates/drafts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_code\": \"lead_assigned_in_app\",\n  \"event_code\": \"crm.lead.assigned\",\n  \"channel\": \"IN_APP\",\n  \"title_template\": \"New lead: {{lead_name}}\",\n  \"body_template\": \"{{lead_name}} was assigned to you\",\n  \"variable_schema\": { \"lead_name\": { \"type\": \"string\", \"required\": true } }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /internal/templates/versions/:versionId/preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/templates/versions/1/preview",
+            "body": { "mode": "raw", "raw": "{\n  \"data\": { \"lead_name\": \"Rahul Sharma\" }\n}" }
+          }
+        },
+        {
+          "name": "POST /internal/templates/versions/:versionId/publish",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/internal/templates/versions/1/publish"
+          }
+        }
+      ]
+    },
+    {
+      "name": "DLQ",
+      "item": [
+        {
+          "name": "GET /internal/dlq",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/internal/dlq?status=OPEN"
+          }
+        },
+        {
+          "name": "POST /internal/dlq/:id/redrive",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/dlq/1/redrive"
+          }
+        },
+        {
+          "name": "POST /internal/dlq/:id/resolve",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/internal/dlq/1/resolve",
+            "body": { "mode": "raw", "raw": "{\n  \"resolution_note\": \"Manually verified\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analytics",
+      "item": [
+        {
+          "name": "GET /internal/analytics/overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/analytics/overview"
+          }
+        },
+        {
+          "name": "GET /internal/analytics/channels",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" }
+            ],
+            "url": "{{baseUrl}}/internal/analytics/channels"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+services:
+  notification-postgres:
+    image: postgres:16-alpine
+    container_name: notification-service-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: notification_service_db
+    ports:
+      - "5445:5432"
+    volumes:
+      - notification_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  notification-redis:
+    image: redis:7-alpine
+    container_name: notification-service-redis
+    restart: unless-stopped
+    ports:
+      - "6389:6379"
+    volumes:
+      - notification_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  notification_postgres_data:
+  notification_redis_data:

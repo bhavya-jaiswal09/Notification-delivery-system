@@ -1,0 +1,5 @@
+DROP INDEX IF EXISTS idx_in_app_notifications_unread_created_at;
+DROP INDEX IF EXISTS idx_in_app_notifications_read_at;
+DROP INDEX IF EXISTS idx_notification_dlq_records_resolved_at;
+DROP INDEX IF EXISTS idx_notification_push_attempts_created_at;
+DROP INDEX IF EXISTS idx_notification_delivery_attempts_created_at;

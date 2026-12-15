@@ -1,0 +1,48 @@
+# Example Alertmanager routing config. Copy/adapt into your actual Alertmanager deployment -
+# this file is a template (not read by anything in this repo), and the receiver webhook
+# URLs/tokens below are placeholders you must fill in with real ones. Never commit a real
+# Slack webhook URL or PagerDuty key to this repo - inject them via Alertmanager's own secret
+# management (env var substitution, a mounted secret file, or your infra's standard practice),
+# same as every other credential in this platform.
+
+route:
+  receiver: notification-service-default
+  group_by: ["alertname", "channel", "dependency", "queue_name"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Critical alerts page immediately and repeat sooner until acknowledged/resolved.
+    - matchers:
+        - severity="critical"
+      receiver: notification-service-critical
+      repeat_interval: 30m
+    # Warnings go to a Slack channel only - no paging.
+    - matchers:
+        - severity="warning"
+      receiver: notification-service-warnings
+
+receivers:
+  - name: notification-service-default
+    slack_configs:
+      - api_url: "$SLACK_WEBHOOK_URL"
+        channel: "#notification-service-alerts"
+        send_resolved: true
+
+  - name: notification-service-warnings
+    slack_configs:
+      - api_url: "$SLACK_WEBHOOK_URL"
+        channel: "#notification-service-alerts"
+        send_resolved: true
+        title: "{{ .CommonAnnotations.summary }}"
+        text: "{{ .CommonAnnotations.description }}"
+
+  - name: notification-service-critical
+    pagerduty_configs:
+      - routing_key: "$PAGERDUTY_ROUTING_KEY"
+        severity: critical
+        description: "{{ .CommonAnnotations.summary }}"
+    slack_configs:
+      - api_url: "$SLACK_WEBHOOK_URL"
+        channel: "#notification-service-alerts"
+        send_resolved: true
